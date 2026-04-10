@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💰 Financeiro Pro</title>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        *{box-sizing:border-box;margin:0;font-family:'Segoe UI',system-ui,sans-serif}
+        body{background:linear-gradient(145deg,#e0f2fe,#bae6fd);padding:12px;min-height:100vh}
+        .app{max-width:1100px;margin:0 auto;background:rgba(255,255,255,0.95);border-radius:28px;padding:16px;box-shadow:0 20px 40px -12px rgba(0,20,40,0.2)}
+        h1{color:#0369a1;font-size:1.6rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+        .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+        .card{padding:12px;border-radius:18px;color:#fff;box-shadow:0 6px 12px -6px rgba(0,0,0,0.1)}
+        .card-saldo{background:#0369a1}
+        .card-recebido{background:#10b981}
+        .card-despesas{background:#dc2626}
+        .card-label{font-size:0.7rem;opacity:0.9}
+        .card-valor{font-size:1.4rem;font-weight:bold}
+        .row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+        .calendario-box{background:#fff;border-radius:16px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,0.04);flex:2;min-width:260px}
+        .proximas-box{background:#f8fafc;border-radius:16px;padding:12px;flex:3;min-width:280px}
+        .btn{background:#0369a1;color:#fff;border:none;border-radius:30px;padding:6px 12px;font-weight:600;font-size:0.75rem;cursor:pointer;box-shadow:0 2px 4px rgba(0,0,0,0.05);display:inline-flex;align-items:center;gap:4px}
+        .btn-success{background:#10b981}
+        .btn-warning{background:#f59e0b}
+        .btn-danger{background:#dc2626}
+        .btn-outline{background:transparent;border:1px solid #0369a1;color:#0369a1}
+        .transacao-item{background:#fff;border-radius:14px;padding:8px 12px;margin-bottom:6px;border-left:4px solid #94a3b8;display:flex;justify-content:space-between;align-items:center}
+        .transacao-receita{border-left-color:#10b981}
+        .transacao-despesa{border-left-color:#dc2626}
+        .badge-pago{background:#10b981;color:#fff;font-size:0.55rem;padding:2px 6px;border-radius:12px;margin-left:6px}
+        .badge-pendente{background:#f59e0b;color:#fff;font-size:0.55rem;padding:2px 6px;border-radius:12px;margin-left:6px}
+        .valor-riscado{text-decoration:line-through;color:#64748b}
+        .modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);align-items:center;justify-content:center;z-index:1000}
+        .modal-content{background:#fff;max-width:450px;width:90%;border-radius:24px;padding:20px;max-height:80vh;overflow-y:auto}
+        input,select{width:100%;padding:8px 12px;border-radius:30px;border:1px solid #cbd5e1;margin-bottom:10px;font-size:0.85rem}
+        .status{text-align:center;padding:8px;background:#f1f5f9;border-radius:30px;margin-top:14px;font-size:0.75rem}
+        .tabs{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}
+        .tab-btn{background:#e2e8f0;border:none;padding:6px 14px;border-radius:30px;font-size:0.8rem;cursor:pointer}
+        .tab-btn.active{background:#0369a1;color:#fff}
+        .tab-content{display:none}
+        .tab-content.active{display:block}
+        @media(max-width:700px){.cards{grid-template-columns:1fr 1fr}}
+    </style>
+</head>
+<body>
+<div class="app">
+    <h1>💰 Financeiro Pro <button class="btn btn-outline" id="limparTudoBtn" style="margin-left:auto">🧹 Limpar tudo</button></h1>
+    
+    <div class="cards">
+        <div class="card card-saldo"><div class="card-label">💵 SALDO DISPONÍVEL</div><div class="card-valor" id="saldoDisplay">R$0</div></div>
+        <div class="card card-recebido"><div class="card-label">📥 RECEBIDO NO MÊS</div><div class="card-valor" id="recebidoMesDisplay">R$0</div></div>
+        <div class="card card-despesas"><div class="card-label">📤 DESPESAS NO MÊS</div><div class="card-valor" id="despesasMesDisplay">R$0</div></div>
+    </div>
+
+    <div class="row">
+        <div class="calendario-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <strong id="calMesAno"></strong>
+                <div><button id="calPrev" style="background:none;border:none;cursor:pointer">◀</button><button id="calNext" style="background:none;border:none">▶</button></div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:0.65rem;color:#64748b">
+                <div>D</div><div>S</div><div>T</div><div>Q</div><div>Q</div><div>S</div><div>S</div>
+            </div>
+            <div id="calendarioGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px"></div>
+        </div>
+        <div class="proximas-box">
+            <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+                <strong>📅 Próximos vencimentos</strong>
+                <button class="btn btn-outline" id="addDespesaRapidaBtn" style="padding:3px 10px">+ Gasto</button>
+            </div>
+            <div id="proximasContainer"></div>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="transacoes">📋 Transações</button>
+        <button class="tab-btn" data-tab="contas">🏠 Contas Fixas</button>
+        <button class="tab-btn" data-tab="mePagar">💸 Me Pagar</button>
+    </div>
+
+    <div id="tab-transacoes" class="tab-content active">
+        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+            <button class="btn btn-success" id="novaReceitaBtn">💵 Receita</button>
+            <button class="btn" style="background:#8b5cf6" id="novoExtraBtn">✨ Extra</button>
+            <button class="btn btn-warning" id="novaDespesaBtn">📉 Despesa</button>
+            <input type="month" id="mesFiltro" style="width:auto;padding:4px 8px">
+        </div>
+        <div id="listaTransacoes"></div>
+    </div>
+
+    <div id="tab-contas" class="tab-content">
+        <button class="btn btn-success" id="novaContaBtn">➕ Nova Conta Fixa</button>
+        <div id="listaContas" style="margin-top:12px"></div>
+    </div>
+
+    <div id="tab-mePagar" class="tab-content">
+        <button class="btn btn-success" id="novoAReceberBtn">➕ Valor a receber</button>
+        <div id="listaAReceber" style="margin-top:12px"></div>
+    </div>
+
+    <div class="status" id="statusMsg">🔄 Carregando...</div>
+</div>
+
+<!-- Modal Transação -->
+<div id="modalTransacao" class="modal">
+    <div class="modal-content">
+        <h3 id="modalTitulo">Nova Transação</h3>
+        <select id="tipoTransacao">
+            <option value="receita">💵 Receita</option>
+            <option value="despesa">📉 Despesa</option>
+        </select>
+        <input type="text" id="descricaoTransacao" placeholder="Descrição">
+        <input type="number" id="valorTransacao" placeholder="Valor" step="0.01">
+        <input type="date" id="dataTransacao">
+        <div id="divExtra"><label><input type="checkbox" id="extraTransacao"> Receita extra?</label></div>
+        <button class="btn btn-success" id="salvarTransacaoBtn" style="width:100%;margin-top:12px">Salvar</button>
+        <button class="btn btn-danger" id="cancelarModalBtn" style="width:100%;margin-top:6px">Cancelar</button>
+    </div>
+</div>
+
+<!-- Modal Conta Fixa -->
+<div id="modalConta" class="modal">
+    <div class="modal-content">
+        <h3>Conta Fixa</h3>
+        <input type="text" id="contaNome" placeholder="Nome (ex: Luz)">
+        <input type="number" id="contaValor" placeholder="Valor planejado">
+        <input type="date" id="contaVencimento">
+        <button class="btn btn-success" id="salvarContaBtn">Salvar</button>
+        <button class="btn btn-danger" id="cancelarContaBtn">Cancelar</button>
+    </div>
+</div>
+
+<!-- Modal A Receber -->
+<div id="modalAReceber" class="modal">
+    <div class="modal-content">
+        <h3>Valor a Receber (Empréstimo)</h3>
+        <input type="text" id="aReceberDescricao" placeholder="De quem?">
+        <input type="number" id="aReceberValor" placeholder="Valor" step="0.01">
+        <input type="date" id="aReceberData">
+        <button class="btn btn-success" id="salvarAReceberBtn">Salvar</button>
+        <button class="btn btn-danger" id="cancelarAReceberBtn">Cancelar</button>
+    </div>
+</div>
+
+<!-- Modal Detalhes do Dia -->
+<div id="modalDetalhesDia" class="modal">
+    <div class="modal-content">
+        <h3 id="diaTitulo"></h3>
+        <div id="diaDividasContainer"></div>
+        <button class="btn" id="fecharModalDiaBtn">Fechar</button>
+    </div>
+</div>
+
+<script>
+    // Firebase config
+    const firebaseConfig = {
+        apiKey: "AIzaSyAXTJ_FRJHul7AotwgzSLC-HRzVAaq7Qfw",
+        authDomain: "planner-pool.firebaseapp.com",
+        projectId: "planner-pool",
+        storageBucket: "planner-pool.firebasestorage.app",
+        messagingSenderId: "818058569274",
+        appId: "1:818058569274:web:9bcb43c262adb354dc3703"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    // Estado
+    let transacoes = [], contasFixas = [], aReceber = [];
+    let mesAtual = new Date().toISOString().slice(0,7);
+    let calMes = new Date().getMonth(), calAno = new Date().getFullYear();
+    let editandoContaId = null, editandoAReceberId = null, editandoTransacaoId = null;
+
+    const saldoEl = document.getElementById('saldoDisplay');
+    const recebidoEl = document.getElementById('recebidoMesDisplay');
+    const despesasEl = document.getElementById('despesasMesDisplay');
+    const mesFiltro = document.getElementById('mesFiltro');
+    mesFiltro.value = mesAtual;
+
+    async function carregarTudo() {
+        document.getElementById('statusMsg').innerText = '🔄 Carregando...';
+        try {
+            const snapTrans = await db.collection('fin_transacoes').orderBy('data', 'desc').get();
+            transacoes = snapTrans.docs.map(d => ({ id: d.id, ...d.data(), data: d.data().data?.toDate() || new Date() }));
+            
+            const snapContas = await db.collection('fin_contas_fixas').get();
+            contasFixas = snapContas.docs.map(d => ({ id: d.id, ...d.data() }));
+            
+            const snapAReceber = await db.collection('fin_a_receber').orderBy('data', 'desc').get();
+            aReceber = snapAReceber.docs.map(d => ({ id: d.id, ...d.data(), data: d.data().data?.toDate() || new Date() }));
+            
+            atualizarInterface();
+            renderizarCalendario();
+            document.getElementById('statusMsg').innerText = '✅ Sincronizado';
+        } catch (e) { 
+            console.error(e); 
+            document.getElementById('statusMsg').innerText = '❌ Erro ao carregar';
+        }
+    }
+
+    function atualizarInterface() {
+        const [ano, mes] = mesAtual.split('-').map(Number);
+        const inicio = new Date(ano, mes-1, 1);
+        const fim = new Date(ano, mes, 0);
+        
+        let recebidoMes = 0, despesasMes = 0, saldo = 0;
+        
+        transacoes.forEach(t => {
+            if (t.tipo === 'receita') {
+                if (t.data >= inicio && t.data <= fim) recebidoMes += t.valor;
+                saldo += t.valor;
+            } else if (t.tipo === 'despesa') {
+                if (t.data >= inicio && t.data <= fim) despesasMes += t.valor;
+                saldo -= t.valor;
+            }
+        });
+        
+        saldoEl.innerText = formatarMoeda(saldo);
+        recebidoEl.innerText = formatarMoeda(recebidoMes);
+        despesasEl.innerText = formatarMoeda(despesasMes);
+        
+        renderizarTransacoes();
+        renderizarProximas();
+        renderizarContas();
+        renderizarAReceber();
+    }
+
+    function formatarMoeda(v) { return (v||0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'}); }
+    function formatarData(d) { return d.toLocaleDateString('pt-BR'); }
+
+    function renderizarTransacoes() {
+        const [ano, mes] = mesAtual.split('-').map(Number);
+        const inicio = new Date(ano, mes-1, 1);
+        const fim = new Date(ano, mes, 0);
+        const lista = transacoes.filter(t => t.data >= inicio && t.data <= fim);
+        const container = document.getElementById('listaTransacoes');
+        if (!lista.length) { container.innerHTML = '<p>Nenhuma transação.</p>'; return; }
+        container.innerHTML = lista.sort((a,b)=>b.data-a.data).map(t => {
+            const pago = t.pago;
+            const classeValor = pago ? 'valor-riscado' : '';
+            const badge = pago ? '<span class="badge-pago">PAGO</span>' : '<span class="badge-pendente">PENDENTE</span>';
+            return `
+                <div class="transacao-item ${t.tipo==='receita'?'transacao-receita':'transacao-despesa'}">
+                    <div>
+                        <strong>${t.descricao}</strong> ${t.tipo==='despesa' ? badge : ''}
+                        <div style="font-size:0.7rem">${formatarData(t.data)}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <span class="${classeValor}" style="color:${t.tipo==='receita'?'#10b981':'#dc2626'}">${t.tipo==='receita'?'+':'-'} ${formatarMoeda(t.valor)}</span>
+                        ${t.tipo==='despesa' && !pago ? `<button class="btn btn-small btn-success" onclick="marcarPago('${t.id}')">✔️ Pagar</button>` : ''}
+                        <button class="btn btn-small btn-outline" onclick="editarTransacao('${t.id}')">✏️</button>
+                        <button class="btn btn-small btn-danger" onclick="excluirTransacao('${t.id}')">🗑️</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    window.marcarPago = async (id) => { await db.collection('fin_transacoes').doc(id).update({pago: true}); carregarTudo(); };
+    window.excluirTransacao = async (id) => { if(!confirm('Excluir transação?')) return; await db.collection('fin_transacoes').doc(id).delete(); carregarTudo(); };
+    window.editarTransacao = (id) => {
+        const t = transacoes.find(t=>t.id===id); if(!t) return;
+        editandoTransacaoId = id;
+        document.getElementById('modalTitulo').innerText = 'Editar Transação';
+        document.getElementById('tipoTransacao').value = t.tipo;
+        document.getElementById('descricaoTransacao').value = t.descricao;
+        document.getElementById('valorTransacao').value = t.valor;
+        document.getElementById('dataTransacao').value = t.data.toISOString().slice(0,10);
+        document.getElementById('extraTransacao').checked = t.extra||false;
+        document.getElementById('divExtra').style.display = t.tipo==='receita'?'block':'none';
+        document.getElementById('modalTransacao').style.display = 'flex';
+    };
+
+    function renderizarProximas() {
+        const hoje = new Date(); hoje.setHours(0,0,0,0);
+        const proximas = transacoes.filter(t => t.tipo === 'despesa' && t.data >= hoje).sort((a,b)=>a.data-b.data).slice(0,5);
+        const container = document.getElementById('proximasContainer');
+        if (!proximas.length) { container.innerHTML = '<p>Nenhuma despesa futura.</p>'; return; }
+        container.innerHTML = proximas.map(t => `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><div><strong>${t.descricao}</strong><br><small>${formatarData(t.data)}</small></div><span>${formatarMoeda(t.valor)}</span></div>`).join('');
+    }
+
+    function renderizarContas() {
+        const container = document.getElementById('listaContas');
+        if (!contasFixas.length) { container.innerHTML = '<p>Nenhuma conta fixa.</p>'; return; }
+        container.innerHTML = contasFixas.map(c => `
+            <div style="background:#fff;border-radius:14px;padding:10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
+                <div><strong>${c.nome}</strong> ${c.paga?'✅':''}<br><small>Venc: ${c.vencimento||'-'} | ${formatarMoeda(c.valor)}</small></div>
+                <div>
+                    ${!c.paga ? `<button class="btn btn-small btn-success" onclick="pagarContaFixa('${c.id}')">✔️ Pagar</button>` : ''}
+                    <button class="btn btn-small btn-outline" onclick="editarContaFixa('${c.id}')">✏️</button>
+                    <button class="btn btn-small btn-danger" onclick="excluirContaFixa('${c.id}')">🗑️</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    window.pagarContaFixa = async (id) => {
+        const conta = contasFixas.find(c=>c.id===id); if(!conta) return;
+        await db.collection('fin_contas_fixas').doc(id).update({paga: true});
+        await db.collection('fin_transacoes').add({tipo:'despesa', descricao: conta.nome, valor: conta.valor, data: firebase.firestore.Timestamp.fromDate(new Date()), pago: true});
+        carregarTudo();
+    };
+    window.editarContaFixa = (id) => {
+        const c = contasFixas.find(c=>c.id===id); if(!c) return;
+        editandoContaId = id;
+        document.getElementById('contaNome').value = c.nome;
+        document.getElementById('contaValor').value = c.valor;
+        document.getElementById('contaVencimento').value = c.vencimento||'';
+        document.getElementById('modalConta').style.display = 'flex';
+    };
+    window.excluirContaFixa = async (id) => { if(confirm('Excluir conta fixa?')) { await db.collection('fin_contas_fixas').doc(id).delete(); carregarTudo(); } };
+
+    // ========== ME PAGAR (EMPRÉSTIMO) ==========
+    function renderizarAReceber() {
+        const container = document.getElementById('listaAReceber');
+        if (!aReceber.length) { container.innerHTML = '<p>Nenhum valor a receber.</p>'; return; }
+        container.innerHTML = aReceber.map(a => `
+            <div style="background:#fff;border-left:4px solid #f59e0b;border-radius:14px;padding:10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
+                <div>
+                    <strong>${a.descricao}</strong><br>
+                    <small>${formatarData(a.data)}</small>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px">
+                    <span>${formatarMoeda(a.valor)}</span>
+                    ${!a.recebido ? `<button class="btn btn-small btn-success" onclick="marcarRecebido('${a.id}')">✔️ Recebi</button>` : '<span class="badge-pago">RECEBIDO</span>'}
+                    <button class="btn btn-small btn-outline" onclick="editarAReceber('${a.id}')">✏️</button>
+                    <button class="btn btn-small btn-danger" onclick="excluirAReceber('${a.id}')">🗑️</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    window.marcarRecebido = async (id) => {
+        const item = aReceber.find(a=>a.id===id);
+        if(!item) return;
+        // Marcar como recebido
+        await db.collection('fin_a_receber').doc(id).update({recebido: true});
+        // Criar receita correspondente (dinheiro entrando)
+        await db.collection('fin_transacoes').add({
+            tipo: 'receita',
+            descricao: `Recebido: ${item.descricao}`,
+            valor: item.valor,
+            data: firebase.firestore.Timestamp.fromDate(new Date()),
+            pago: true,
+            extra: false
+        });
+        carregarTudo();
+    };
+
+    window.editarAReceber = (id) => {
+        const a = aReceber.find(a=>a.id===id);
+        if(!a) return;
+        editandoAReceberId = id;
+        document.getElementById('aReceberDescricao').value = a.descricao;
+        document.getElementById('aReceberValor').value = a.valor;
+        document.getElementById('aReceberData').value = a.data.toISOString().slice(0,10);
+        document.getElementById('modalAReceber').style.display = 'flex';
+    };
+
+    window.excluirAReceber = async (id) => {
+        if(!confirm('Excluir este valor a receber?')) return;
+        await db.collection('fin_a_receber').doc(id).delete();
+        carregarTudo();
+    };
+
+    async function salvarAReceber() {
+        const desc = document.getElementById('aReceberDescricao').value.trim();
+        const valor = parseFloat(document.getElementById('aReceberValor').value);
+        const dataStr = document.getElementById('aReceberData').value;
+        if (!desc || isNaN(valor) || valor <= 0 || !dataStr) {
+            alert('Preencha todos os campos corretamente.');
+            return;
+        }
+        const data = new Date(dataStr + 'T12:00:00');
+        const dados = {
+            descricao: desc,
+            valor: valor,
+            data: firebase.firestore.Timestamp.fromDate(data),
+            recebido: false
+        };
+        try {
+            if (editandoAReceberId) {
+                await db.collection('fin_a_receber').doc(editandoAReceberId).update(dados);
+            } else {
+                // 1. Salvar o registro de empréstimo
+                await db.collection('fin_a_receber').add(dados);
+                // 2. Criar despesa correspondente (dinheiro que saiu)
+                await db.collection('fin_transacoes').add({
+                    tipo: 'despesa',
+                    descricao: `Empréstimo: ${desc}`,
+                    valor: valor,
+                    data: firebase.firestore.Timestamp.fromDate(data),
+                    pago: true  // já sai do saldo imediatamente
+                });
+            }
+            document.getElementById('modalAReceber').style.display = 'none';
+            carregarTudo();
+        } catch (error) {
+            alert('Erro ao salvar: ' + error.message);
+        }
+    }
+
+    // Calendário (inalterado)
+    function renderizarCalendario() {
+        const grid = document.getElementById('calendarioGrid');
+        const mesAno = document.getElementById('calMesAno');
+        const primeiro = new Date(calAno, calMes, 1);
+        const ultimo = new Date(calAno, calMes+1, 0);
+        const diasMes = ultimo.getDate();
+        const inicioSemana = primeiro.getDay();
+        const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+        mesAno.innerText = `${meses[calMes]} ${calAno}`;
+        let html = '';
+        for (let i=0; i<inicioSemana; i++) html += `<div></div>`;
+        for (let d=1; d<=diasMes; d++) {
+            const data = new Date(calAno, calMes, d);
+            const temDespesa = transacoes.some(t => t.tipo==='despesa' && t.data.toDateString()===data.toDateString());
+            html += `<div style="aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:#fafcff;border-radius:8px;cursor:pointer;border:1px solid #e2e8f0;font-size:0.7rem;${temDespesa?'background:#fee2e2;border-color:#f87171':''}" onclick="mostrarDetalhesDia('${data.toISOString()}')">${d}</div>`;
+        }
+        grid.innerHTML = html;
+    }
+    window.mostrarDetalhesDia = (iso) => {
+        const data = new Date(iso);
+        const dividas = transacoes.filter(t => t.tipo==='despesa' && t.data.toDateString()===data.toDateString());
+        document.getElementById('diaTitulo').innerText = formatarData(data);
+        const container = document.getElementById('diaDividasContainer');
+        if (!dividas.length) container.innerHTML = '<p>Nenhuma despesa.</p>';
+        else {
+            container.innerHTML = dividas.map(d => `
+                <div style="background:#f8fafc;border-radius:12px;padding:10px;margin-bottom:6px;display:flex;justify-content:space-between">
+                    <div><strong>${d.descricao}</strong> ${d.pago?'✅':''}<br><small>${formatarMoeda(d.valor)}</small></div>
+                    ${!d.pago?`<button class="btn btn-small btn-success" onclick="marcarPago('${d.id}')">Pagar</button>`:''}
+                </div>
+            `).join('');
+        }
+        document.getElementById('modalDetalhesDia').style.display = 'flex';
+    };
+    document.getElementById('calPrev').onclick = ()=>{ calMes--; if(calMes<0){calMes=11;calAno--;} renderizarCalendario(); };
+    document.getElementById('calNext').onclick = ()=>{ calMes++; if(calMes>11){calMes=0;calAno++;} renderizarCalendario(); };
+    document.getElementById('fecharModalDiaBtn').onclick = ()=> document.getElementById('modalDetalhesDia').style.display='none';
+
+    // Inicialização e listeners
+    function init() {
+        carregarTudo();
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.onclick = () => {
+            document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+            document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+        });
+        document.getElementById('novaReceitaBtn').onclick = ()=> abrirModalTransacao('receita');
+        document.getElementById('novoExtraBtn').onclick = ()=> { abrirModalTransacao('receita'); document.getElementById('extraTransacao').checked = true; };
+        document.getElementById('novaDespesaBtn').onclick = ()=> abrirModalTransacao('despesa');
+        document.getElementById('addDespesaRapidaBtn').onclick = ()=> abrirModalTransacao('despesa');
+        document.getElementById('salvarTransacaoBtn').onclick = salvarTransacao;
+        document.getElementById('cancelarModalBtn').onclick = ()=> document.getElementById('modalTransacao').style.display='none';
+        
+        document.getElementById('novaContaBtn').onclick = ()=>{
+            editandoContaId = null;
+            document.getElementById('contaNome').value = '';
+            document.getElementById('contaValor').value = '';
+            document.getElementById('contaVencimento').value = '';
+            document.getElementById('modalConta').style.display = 'flex';
+        };
+        document.getElementById('salvarContaBtn').onclick = salvarContaFixa;
+        document.getElementById('cancelarContaBtn').onclick = ()=> document.getElementById('modalConta').style.display='none';
+        
+        document.getElementById('novoAReceberBtn').onclick = ()=>{
+            editandoAReceberId = null;
+            document.getElementById('aReceberDescricao').value = '';
+            document.getElementById('aReceberValor').value = '';
+            document.getElementById('aReceberData').value = new Date().toISOString().slice(0,10);
+            document.getElementById('modalAReceber').style.display = 'flex';
+        };
+        document.getElementById('salvarAReceberBtn').onclick = salvarAReceber;
+        document.getElementById('cancelarAReceberBtn').onclick = ()=> document.getElementById('modalAReceber').style.display='none';
+        
+        document.getElementById('mesFiltro').onchange = ()=>{ mesAtual = mesFiltro.value; atualizarInterface(); };
+        
+        document.getElementById('limparTudoBtn').onclick = async ()=>{
+            if(!confirm('Apagar TODOS os dados?')) return;
+            const batch = db.batch();
+            (await db.collection('fin_transacoes').get()).docs.forEach(d=>batch.delete(d.ref));
+            (await db.collection('fin_contas_fixas').get()).docs.forEach(d=>batch.delete(d.ref));
+            (await db.collection('fin_a_receber').get()).docs.forEach(d=>batch.delete(d.ref));
+            await batch.commit();
+            carregarTudo();
+        };
+        window.onclick = (e) => { if (e.target.classList.contains('modal')) e.target.style.display = 'none'; };
+    }
+
+    function abrirModalTransacao(tipo) {
+        editandoTransacaoId = null;
+        document.getElementById('modalTitulo').innerText = tipo==='receita'?'Nova Receita':'Nova Despesa';
+        document.getElementById('tipoTransacao').value = tipo;
+        document.getElementById('descricaoTransacao').value = '';
+        document.getElementById('valorTransacao').value = '';
+        document.getElementById('dataTransacao').value = new Date().toISOString().slice(0,10);
+        document.getElementById('extraTransacao').checked = false;
+        document.getElementById('divExtra').style.display = tipo==='receita'?'block':'none';
+        document.getElementById('modalTransacao').style.display = 'flex';
+    }
+
+    async function salvarTransacao() {
+        const tipo = document.getElementById('tipoTransacao').value;
+        const desc = document.getElementById('descricaoTransacao').value.trim();
+        const valor = parseFloat(document.getElementById('valorTransacao').value);
+        const dataStr = document.getElementById('dataTransacao').value;
+        const extra = tipo==='receita' ? document.getElementById('extraTransacao').checked : false;
+        if (!desc || isNaN(valor) || valor <= 0 || !dataStr) return alert('Preencha os campos');
+        const data = new Date(dataStr + 'T12:00');
+        const dados = { tipo, descricao: desc, valor, data: firebase.firestore.Timestamp.fromDate(data), pago: (tipo==='receita'), extra };
+        try {
+            if (editandoTransacaoId) {
+                await db.collection('fin_transacoes').doc(editandoTransacaoId).update(dados);
+            } else {
+                await db.collection('fin_transacoes').add(dados);
+            }
+            document.getElementById('modalTransacao').style.display = 'none';
+            carregarTudo();
+        } catch (error) {
+            alert('Erro ao salvar: ' + error.message);
+        }
+    }
+
+    async function salvarContaFixa() {
+        const nome = document.getElementById('contaNome').value.trim();
+        const valor = parseFloat(document.getElementById('contaValor').value);
+        const vencimento = document.getElementById('contaVencimento').value;
+        if (!nome || isNaN(valor) || valor <= 0) return alert('Preencha os campos');
+        const dados = { nome, valor, vencimento, paga: false };
+        try {
+            if (editandoContaId) {
+                await db.collection('fin_contas_fixas').doc(editandoContaId).update(dados);
+            } else {
+                await db.collection('fin_contas_fixas').add(dados);
+            }
+            document.getElementById('modalConta').style.display = 'none';
+            carregarTudo();
+        } catch (error) {
+            alert('Erro ao salvar: ' + error.message);
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
